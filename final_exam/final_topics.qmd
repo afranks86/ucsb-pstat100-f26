@@ -1,0 +1,467 @@
+---
+title: "PSTAT 100 Final: Topics Review"
+subtitle: "Fall 2026"
+format:
+  pdf:
+    toc: false
+    toc-depth: 1
+    number-sections: true
+  html:
+    toc: true
+    number-sections: true
+fontsize: 11pt
+geometry: margin=1in
+---
+
+# About the final {.unnumbered}
+
+- **When:** December 7, 12pm in the regular ILP classroom. In person and closed book. Worth _30_% of your grade.
+- **Coverage:** cumulative, but weighted toward the second half of the course: PCA, the bootstrap, privacy, linear models, and causality. The exam is about twice as long as the midterm.
+- **Emphasis:** conceptual understanding, decision-making, and data science principles. There is no extended mathematical calculation. Any arithmetic is short enough to do by hand (e.g. averaging a few numbers or plugging into a formula from lecture). More often you will choose the right formula or interpretation.
+- **Review:** lecture slides, quizzes, and homework assignments. Topics below are grouped approximately by lecture. Homework items appear in the section they belong to and are tagged, e.g. **[HW3 Q11]**.
+- **Code:** expect to read, interpret, and fill in the blanks of short pieces of `tidyverse`/`ggplot2` code, bootstrap loops, and calls to `lm()`, `prcomp()`, and `ksmooth()`, and to predict what a short pipeline returns (rows, columns, values).
+
+# Tidy data
+
+## Reproducible projects and file naming
+
+- Names should be machine-readable and human-readable: no spaces, `snake_case` or `kebab-case`, lowercase, and descriptive of the contents.
+- Numeric prefixes (`01-`, `02-`, ...) to encode the order of scripts.
+- Output files named to match the scripts that generate them.
+- Variable names with spaces, leading underscores, or leading digits must be wrapped in backticks, which is why we rename them. **[HW1 Q4, HW2 Q8]**
+
+## Reading data and pipes
+
+- `read_csv()` (tibble)
+- The pipe `|>` passes the output of one function as the *first argument* of the next.
+
+## Layouts
+
+- The same information can be stored in several tabular layouts: long vs. wide, one table vs. several.
+- Two separate choices: **representation** (how to encode values, e.g. dates as one variable or three; ordinal codes `1, 2, 3` vs. labels) and **layout** (how to arrange them).
+- Be able to predict the dimensions of a table after reshaping (e.g. rows after pivoting = original rows $\times$ number of pivoted columns).
+
+## The tidy standard
+
+1. Each variable is a column.
+2. Each observation is a row.
+3. Each type of observational unit forms its own table.
+
+- Identifying the **observational unit** of a table, and judging whether a given layout is tidy (mammal, GDP, weather, UN development, Billboard examples).
+- Identifying observational units in aggregated data (e.g. districts $\times$ grades rather than students) and comparing units across two tables. **[HW2 Q2]**
+- Advantages of tidy data: a consistent organization, compatibility with tools like `ggplot2`/`dplyr`, and natural vectorized transformations.
+- Disadvantages: learning curve, storage inefficiency, and hard to read by eye. Tidy is usually not the best format for a presentation table.
+- If you can't immediately tell what the values correspond to based on column names, the data probably isn't tidy!
+
+## Reshaping
+
+- `pivot_longer()`: **column names become values**. Arguments: `cols`, `names_to`, `values_to`, plus `names_prefix` and `names_transform` (Billboard `wk1`–`wk76`).
+- `pivot_wider()`: **values become column names**. Arguments: `names_from`, `values_from` (and `id_cols`).
+- Pivoting wider to make a summary table readable. **[HW1 Q16]**
+- Pivoting a variable that holds two kinds of measurement (math and reading gaps) into separate columns. **[HW2 Q9]**
+- Pivoting a summary table with `names_pattern` to split column names like `A_curv_mean` into a taxon and a statistic. **[HW3 Q6]**
+- Pivoting the eight taxon columns longer to make one panel per taxon, and predicting the number of rows and columns of the result. **[HW3 Q7]**
+
+## Joins
+
+- A **key** is the column or columns used to match rows. A **rule** says what to do with unmatched rows.
+- `inner_join` (keys in both), `left_join` / `right_join` (all keys from one side, `NA` where unmatched), `full_join` (all keys from both).
+- Be able to predict the output of each join on small tables (GDP/population example).
+- Joining on **two** keys (district ID *and* grade). **[HW2 Q7]**
+- When a join doesn't work: sea surface temperature and diatoms were measured at different ages, so a join by `Age` matches very few rows. **[HW3 Q9]**
+
+# Data frame transformations
+
+## Transformations vs. aggregations
+
+- Transformations change the shape or values of a data frame: slicing, filtering, mutating.
+- **Aggregations** map many values to fewer values (sum, mean, min/max, median, variance, quantiles). Other transformations keep the number of values the same.
+
+## Slicing and inspection
+
+- `head()`, `tail()`, `slice()`, `glimpse()`.
+- `slice_sample()` with `n`, `replace`, and `weight_by`.
+
+## Selecting columns
+
+- `select()` returns a tibble. `pull()` returns a vector.
+- Variable names are usually *unquoted* inside tidyverse verbs.
+- Selection helpers: `:`, `!`, `&`, `|`, `c()`, `everything()`, `starts_with()`, `ends_with()`, `contains()`, `matches()`, `all_of()` / `any_of()`, `where()`.
+- Selecting columns from a vector of names. **[HW2 Q5–Q6]**
+
+## Filtering rows
+
+- Filtering keeps the rows where a logical vector is `TRUE`.
+- Comparison (`==`, `!=`, `<`, `>=`, ...), logical (`&`, `|`, `!`, `xor()`), `is.na()`, `between()`, `near()`, `%in%`.
+- Probability review: a random filter built with `rbinom(n, size = 1, p)` keeps a random number of rows, with expected value $np$.
+- Filtering to a familiar case (Santa Barbara Unified) as a sanity check. **[HW2 Q12]**
+
+## Defining new variables
+
+- `mutate()`
+- Anonymous (lambda) functions: `\(x) x + 3`.
+- `mutate(across(.cols, .fns, .names = "{.col}_pct"))` to apply one function to many columns. **[HW1 Q6]**
+- Indicator variables: "answered yes to *any* ACE question", "missing *any* ACE response", "diagnosed with depression". **[HW1 Q7, Q8, Q10]**
+- `replace_na()` inside `across()`, and converting counts to proportions by dividing by a total. **[HW3 Q1–Q2]**
+- Sorting with `arrange()` and computing gaps between consecutive values with `diff()`. **[HW3 Q4]**
+- A logical indicator for a group (minority vs. non-minority), and factors: `as.factor()`, `fct_relevel()` to order levels or choose a reference level. **[HW4 Q7, Q10]**
+
+## Aggregation and grouped summaries
+
+- `summarize()`, `summarize(across(...))`, and handling `NA`s with `na.rm = TRUE`.
+- `summarize(across(..., list(mean = mean, sd = sd)))` to apply several functions at once, and the resulting column names. **[HW3 Q5]**
+- `group_by()` + `summarize()` for per-group summaries. Grouping by more than one variable.
+- The mean of a logical/0–1 variable is a **proportion**. The sum is a **count**. (E.g. `sum(rank == 1)` for weeks at number one.)
+- Grouped proportions: the proportion reporting ACEs overall, and by general health, smoking status, depression, and health $\times$ sex. **[HW1 Q12–Q16]**
+- Aggregating to a coarser unit (averaging across grades to the district level). **[HW2 Q17]**
+- The proportion of groups satisfying a condition (districts with a math gap favoring boys by more than 0.1 SD, by income bracket). **[HW2 Q18]**
+- Median and sample size by group, sorted by size, and counts for every combination of two variables. **[HW4 Q2, Q5]**
+- Writing a function that takes a data frame and returns one number (a difference in means), so it can be reused in a bootstrap loop. **[HW4 Q7]**
+
+# Missing data
+
+- Measuring missingness: `colMeans(is.na(df))`, and the proportion of rows vs. the proportion of *units* (districts) with any missing value. **[HW1, HW2 Q10]**
+- Missing **by design**: ACE questions weren't asked in every state. Filtering those respondents out restricts the scope of inference to locations that ran the ACE module. **[HW1 Q8–Q9]**
+- Missing because of small samples: gap estimates are suppressed for small districts. Missingness is not random, so dropping every district with any missing value can bias the analysis. **[HW2 Q10–Q11]**
+- `NA`s that aren't really missing: a blank diatom count means none were observed, so the value is 0. Read the documentation before deciding how to handle `NA`s. **[HW3 Q1]**
+- "Missingness is data": the fraction of missing Billboard ranks by week reflects a chart rule, not random loss.
+- Missing *combinations* in a dataset (no diamonds near \$1,500) can be data-collection artifacts.
+- Inverse probability weighting can also adjust for bias from missing data (see Sampling).
+
+# Sampling and study design
+
+## Population, frame, and sample
+
+- **Target population** (who we want to learn about), **sampling/access frame** (who could actually be sampled; not necessarily a subset of the target population), **sample** (who we observe).
+- Classifying individuals into these sets (hawks, text-message voter survey).
+- **Census** (sample = population; e.g. the vaquita) vs. sampling.
+- BRFSS design: telephone survey with randomly selected landline and cell numbers. Who is interviewed, who *can't* appear, what the sampling frame is, and whether data are identifiable. **[HW1 Q2]**
+- SEDA: what population the data cover, the share of it captured, and what kind of data it is (administrative, census, typical sample). **[HW2 Q4]**
+- DDS: why the data were collected, the observational units, the population, how the sample was obtained, and whether inferences about the population can be drawn. **[HW4 Q1]**
+- Reading data documentation and codebooks: what each row and column represents, and whether the dimensions match the documentation. **[HW1 Q1, Q3; HW2 Q5; HW3]**
+
+## Simple random sampling (SRS)
+
+- Every unit has an equal chance of selection. Why SRS guards against systematic bias.
+- `sample(x, size, replace, prob)` and `slice_sample()`.
+- `set.seed()` and reproducibility. Subsampling a large dataset. **[HW1]**
+
+## Sampling distributions
+
+- The sample mean $\hat\mu = \frac{1}{n}\sum_i Y_i$ is a random variable. Its randomness comes from *which* units are sampled.
+- Distribution of a single draw (uniform over the population values, $P(Y_1 = L_j) = 1/N$) vs. the **sampling distribution** of $\hat\mu$. Don't confuse them.
+- The sampling distribution is *counterfactual*: it describes many imagined repetitions of the study.
+- Central Limit Theorem: $\hat\mu \approx \mathcal{N}(\mu, \sigma^2/n)$ for large $n$, even when the population isn't normal. The standard error shrinks like $1/\sqrt{n}$: four times the data halves it.
+
+## Simulation studies
+
+- Approximating a sampling distribution by repeating the sampling procedure many times in a loop and storing each estimate.
+- Simulation approximations $\tilde E[\hat\mu]$ and $\widetilde{\text{Var}}[\hat\mu]$ get closer to the truth as the number of repetitions grows.
+- The goal of a simulation study is to evaluate a *method*, not the simulated data.
+- Writing a function that returns the simulated variance of $\hat\mu$ for a given $n$, and looping over sample sizes. **[HW2 Q19–Q21]**
+
+## Sampling with vs. without replacement
+
+- Without replacement, draws are dependent. With replacement, draws are i.i.d.
+- Both give unbiased estimates of $\mu$. Without replacement is slightly more **efficient** (smaller variance).
+
+## Bias, inclusion probabilities, and correction
+
+- **Statistical bias**: $E[\hat\mu] - \mu$, the average error over all possible samples under a design. Bias vs. bad luck in one sample.
+- Two sources: the estimator (e.g. $\frac{1}{n}\sum_i (x_i - \bar x)^2$ underestimates the variance) and the sampling design (e.g. college-campus samples overrepresent young adults).
+- **Inclusion probabilities** $p_i$. Census ($p_i = 1$), SRS (all $p_i$ equal), probability sample (unequal $p_i$), nonrandom sample.
+- Biased design example: female hawks 9 times as likely to be sampled. Predicting the direction of the bias.
+- **Inverse probability weighting**: $\hat\mu_\text{IPW} = \sum_i w_i Y_i / \sum_i w_i$ with $w_i = 1/p_i$. Weights only need to be *proportional* to $1/p_i$. Sometimes $p$ needs to be estimated from the sample.
+- IPW removes bias but increases variance (a few heavily weighted units dominate). In practice inclusion probabilities are often unknown or hard to estimate.
+- **Choosing the sampling unit**: sampling children to estimate family size overrepresents large families. Sample families instead, or weight by $1/(\text{family size})$.
+- Survey sampling weights (BRFSS `_LLCPWT`) are inversely proportional to the estimated inclusion probability. Using them in a weighted subsample to keep it representative. **[HW1]**
+- IPW to compare two groups with different age distributions: the propensity score $e(X)$ (the share of minority consumers in each age cohort), weights $1/e(X)$ and $1/(1 - e(X))$, and the age-adjusted difference. **[HW4 Q8–Q9]**
+
+## Mean squared error
+
+- $\text{MSE}(\hat\mu) = E[(\hat\mu - \mu)^2] = \text{Bias}(\hat\mu)^2 + \text{Var}(\hat\mu)$. For an unbiased estimator, MSE = variance.
+- Comparing estimators (naive mean vs. IPW) by bias, variance, and MSE.
+- There is a "Bias-variance tradeoff": removing bias often means adding variance.
+
+## Ethics of sampling
+
+- Swain's jury panel: simulating jury panels under SRS from a population that is 26% Black, comparing the observed 8 of 100, and using the simulated distribution to judge how plausible the observed count is under random selection. What would "fair" mean?
+- Sampling frames that exclude groups (dermatology images, property-owner registries).
+- Consent and privacy (the Facebook news-feed experiment, scraped face datasets, reuse of Yanomami blood samples).
+
+# Visualization
+
+## Why visualize
+
+- Tables are a poor way to tell a story.
+- **Exploratory** graphics (quick, many, for the analyst) vs. **presentation** graphics (polished, for an audience) vs. infographics.
+
+## Elements and the grammar of graphics
+
+- Graphics are **mappings** from data columns to positions (x, y), geometric objects, and aesthetics.
+- Aesthetics: color/fill, shape, size/linewidth, opacity (`alpha`). Text (titles, labels, legends) gives a plot its meaning.
+- `ggplot(data) + geom_*(aes(...))`. Be able to say which variable is mapped to which aesthetic in a given plot or piece of code.
+- Types of variables: quantitative continuous or discrete, categorical unordered or ordered, date/time, text.
+
+## Common graphics
+
+- One variable (distributions): boxplot, histogram, density.
+- Two variables (relationships): scatterplot, line plot, bar plot (`geom_col`), 2D density/contours.
+- Many variables: size or color as extra dimensions, maps (`geom_sf`).
+- Side-by-side bar charts with `geom_col(position = "dodge")`. **[HW1 Q17]**
+- Trend lines with `geom_smooth(method = "lm", se = FALSE)`, colored or line-typed by group. **[HW2 Q14–Q16]**
+- Faceted line plots with one panel per variable and `scales = "free"`. **[HW3 Q7]**
+- A histogram on the square-root count scale, `after_stat(sqrt(count))`, so bins with one observation are visible. **[HW3 Q4]**
+- Point-and-line plots with a categorical x-axis (`aes(group = 1)`), sorted categories, and one line per group. **[HW4 Q3, Q5–Q6]**
+- **Log scales** for skewed, positive values that span orders of magnitude: equal distances are equal ratios. **[HW4 Q3–Q4, Q6]**
+
+## Color
+
+- RGB triplets with each channel in $0$–$255$. Additive mixing: `rgb(255, 255, 255)` is white.
+- Hexadecimal codes `#RRGGBB`: two hex digits per channel, $FF_{16} = 255_{10}$. Reading roughly how red, green, or blue a hex code is.
+- Avoid the extreme default `#FF0000` except to signal a warning.
+- Three uses of color: distinguish groups, represent values, highlight.
+- Palette types: **qualitative** (unordered categories), **sequential** (ordered/numeric), **diverging** (numeric around a meaningful midpoint). Choosing the right one for a scenario.
+- Pitfalls: too many colors, rainbow scales for continuous data, and palettes that aren't accessible to colorblind viewers. The Okabe–Ito palette.
+
+## Composing and comparing plots
+
+- `patchwork` (`p1 + p2` side by side, `p1 / p2` stacked) vs. faceting (`facet_wrap(~ var)`).
+- Same plot or separate plots? Shared vs. separate axes.
+- **Absolute vs. relative** levels: normalizing to a baseline answers a different question, and the choice of baseline matters (Oman vs. U.S. population).
+- Misleading comparisons from unlabeled or mismatched axes (Planned Parenthood chart).
+- Scatterplots with marginal densities by group (`ggExtra::ggMarginal`). **[HW3 Q14]**
+
+## Visualization for exploration
+
+- **Outliers**: impossible values (a diamond with length 0) are data errors. Pre-specify exclusion rules, report how many points were removed, and show results with and without them.
+- **Overplotting**: fix it with smaller points, transparency, or `geom_hex()`. Applied to faceted scatterplots in **[HW2 Q13]**.
+- **Resolution**: histogram bin width can hide or reveal structure.
+- **Anomalies and artifacts**: a gap at \$1,500 came from a scraping error. Occam's razor: check for a simple explanation (like a data mistake) first.
+- **Clustering and hidden variables**: carat values cluster at round numbers.
+- Billboard: `color` vs. `group` aesthetics, weeks since entry vs. calendar date on the x-axis, and the missingness pattern.
+- Workflow: start with a question, make the crudest plot first, change one thing at a time, and let plots prompt new questions.
+
+# Density estimation
+
+## Describing variation
+
+- Questions to ask: which values are common, which are rare, how spread out are they, and is there skew? **[HW3 Q7]**
+- Refining a question with grouped summaries (PM 2.5: how many cities exceeded the standard, and in which years?).
+- Comparing many distributions: overlapping histograms work poorly. Overlaid density curves or interval plots work better.
+
+## Histograms as density estimates
+
+- Indicator functions $\mathbf{1}\{\cdot\}$. A sum of indicators is a count.
+- Count scale: $\text{height}_j = \sum_i \mathbf{1}\{y_i \in B_j\}$. Density scale: $\text{height}_j = \frac{1}{nb}\sum_i \mathbf{1}\{y_i \in B_j\}$, so the total area is 1. Why the density scale allows comparison across bin widths and sample sizes.
+- `geom_histogram(aes(y = after_stat(density)))`.
+- Arbitrary choices in a histogram: **bin width** and **bin origin**. Both change the picture.
+- Other weaknesses: a histogram discards where a point falls within its bin, produces a step function, and stacks poorly.
+
+## Kernel density estimation (KDE)
+
+- Local histogram: $\frac{1}{nb}\sum_i \mathbf{1}\{|x_i - x| < b/2\}$, a KDE with a uniform kernel.
+- Gaussian KDE: $\hat f(x) = \frac{1}{n}\sum_i \frac{1}{b}\varphi\!\left(\frac{x_i - x}{b}\right)$. Each observation contributes a bump centered at its own value.
+- KDE removes the bin origin but still needs a **bandwidth**. The bandwidth matters much more than the choice of kernel.
+- Too small a bandwidth shows sampling noise as structure. Too large a bandwidth hides modes and outliers.
+- Comparing the distribution of a variable before and after a cutoff with two KDEs. **[HW3 Q8]**
+- Use the applet to further your understanding.
+
+# Kernel smoothing
+
+- Smoothing estimates a **relationship** (the trend of $y$ against $x$), whereas KDE estimates a distribution.
+- $\hat y(x) = \sum_i w_i y_i$ with $w_i = K_b(x_i - x) / \sum_j K_b(x_j - x)$. The weights sum to 1 and favor observations with $x_i$ near $x$. With the box kernel, $\hat y(x)$ is just the average of the $y_i$ in the window around $x$: be able to compute it by hand for a few points.
+- `ksmooth(x, y, kernel = "box" or "normal", bandwidth, x.points)`. The box kernel gives a rougher curve.
+- Using `x.points` to predict one variable at the $x$ values of another data set (sea surface temperature at the diatom ages). **[HW3 Q9]**
+- Bandwidth controls wiggliness. Large bandwidths flatten the trend and worsen bias near the boundaries.
+- **Gaps in the data**: the smoother draws a curve where there are no observations.
+- Wavy turban example: smooth counts over time to get a trend, then use residuals (observed $-$ smooth) and percent change relative to the trend to reveal seasonality by month.
+- Use the applet to further your understanding.
+
+## Choosing the bandwidth
+
+- **Bias–variance tradeoff**: $\text{MSE}(x) = \text{Bias}^2 + \text{Variance}$. A small bandwidth gives wiggly curves that change a lot from sample to sample (high variance). A large bandwidth gives curves that agree across samples but miss the curvature (high bias).
+- Training error keeps shrinking as the bandwidth shrinks, so it can't be used to choose $b$: the same data fit the smooth and evaluate it.
+- **Leave-one-out cross-validation**: predict each observation from the other $n - 1$, and choose the bandwidth with the smallest $CV(b) = \frac{1}{n}\sum_i (\hat y_{(i)} - y_i)^2$. $k$-fold cross-validation does the same with $k$ groups.
+- Cross-validation picks the best bandwidth *for prediction*. For an exploratory plot, a bit more smoothing can make the main pattern easier to see.
+- Cross-validation is a general way to estimate prediction error and choose tuning parameters in *any* predictive model. It is central to machine learning, where flexible models easily overfit.
+
+## Mixture models
+
+- KDE is **nonparametric**. A **Gaussian mixture model** is a parametric alternative: $f(x) = a_1 \varphi(x; \mu_1, \sigma_1) + \dots + a_k \varphi(x; \mu_k, \sigma_k)$, with mixing weights $a_j$ that sum to 1.
+- Mixtures can recover **latent subpopulations**: a two-component mixture fit to hawk lengths, with sex unrecorded, recovers the male and female length distributions.
+- A KDE is a mixture with one component centered at each observation, each with weight $1/n$.
+
+# Principal components analysis
+
+## Covariation
+
+- **Covariation**: the tendency of variables to change together. Sample covariance $\frac{1}{n-1}\sum_i (x_i - \bar x)(y_i - \bar y)$.
+- **Correlation** is covariance standardized to $[-1, 1]$. Its sign gives the direction. A small correlation doesn't mean the variables are unrelated (the relationship could be nonlinear).
+- The **correlation matrix** $\mathbf{R} = \frac{1}{n-1}\mathbf{Z}'\mathbf{Z}$, where $\mathbf{Z}$ is the standardized data. Entry $(j, l)$ is the correlation of variables $j$ and $l$, and the diagonal is all 1s.
+- Visualizing correlations with `GGally::ggpairs()` and `corrplot()` (including `order = "hclust"`). **[HW3 Q10]**
+
+## Eigendecomposition
+
+- The eigenvalue problem $\mathbf{Av} = \lambda\mathbf{v}$: multiplying by $\mathbf{A}$ just rescales $\mathbf{v}$.
+- Eigenvectors are scaled to length 1, and their sign is arbitrary. `eigen()` computes them.
+- For a $p \times p$ correlation matrix: $p$ perpendicular eigenvectors and nonnegative eigenvalues, ordered $\lambda_1 \geq \dots \geq \lambda_p$.
+- A **basis** is a set of axes. Orthogonal and orthonormal bases. A change of basis is a new coordinate system for the same points.
+
+## PCA
+
+- PCA describes the same data on new axes: $\text{PC}_1 = a_1 Z_1 + \dots + a_p Z_p$, and so on. The coefficients are the **loadings**.
+- $\text{PC}_1$ has the largest variance of any unit-length linear combination. Each later PC has the largest variance among combinations perpendicular to the earlier ones.
+- The loadings are the eigenvectors of $\mathbf{R}$, $\text{Var}(\text{PC}_k) = \lambda_k$, and the PCs are uncorrelated.
+- Terminology: principal component directions (eigenvectors), loadings (their entries), and principal components or scores ($\mathbf{Zv}_k$).
+- `prcomp(x, scale = TRUE)`: `sdev` (square it to get the variances), `rotation` (loadings), and `x` (scores). Why we usually scale: otherwise the variables with the largest variances dominate.
+- **Variation captured**: $p$ standardized variables have total variation $p = \lambda_1 + \dots + \lambda_p$. The proportion of variance explained by PC $k$ is $\lambda_k / \sum_j \lambda_j$. Choosing the number of PCs from the variance ratios and their cumulative sum. **[HW3 Q11]**
+- **Interpreting loadings**: similar loadings mean the PC is an *average* of those variables, and loadings of opposite sign mean a *contrast*. Say what a high or a low score means. **[HW3 Q12]**
+- Plotting PC scores, colored by group, to look for structure (community composition before and after 11,000 years ago; the WDI countries). **[HW3 Q13–Q15]**
+- Genes mirror geography: the first two PCs of genetic data from Europeans roughly reproduce the map of Europe.
+- Dimension reduction: keeping only the first PCs, and what is lost.
+
+## Text embeddings
+
+- An **embedding model** turns a piece of text into a long vector (here in $\mathbb{R}^{4096}$). Texts with similar meanings point in similar directions. A single coordinate has no meaning.
+- Dot products, orthogonal projections, and **cosine similarity** $\mathbf{x}'\mathbf{y} / (\|\mathbf{x}\|\|\mathbf{y}\|)$. For unit-length embeddings, cosine similarity is the dot product. Correlation is the cosine similarity of centered vectors.
+- With $n$ texts and $p = 4096$ coordinates ($n < p$), at most $n - 1$ PCs have nonzero variance. PCA on embeddings finds topic clusters the model was never told about. Interpret each PC by which texts score high or low.
+- Vector arithmetic: Japan + (Paris $-$ France) $\approx$ Tokyo. Always compare to a baseline. Relationships can be directions, and embeddings can also pick up stereotypes.
+
+# The bootstrap
+
+## Standard errors
+
+- The **standard error** of an estimate is the standard deviation of its sampling distribution: roughly how far a typical estimate lands from the truth. "Standard error" is also used for an *estimate* of this quantity.
+- The formula $\widehat{\text{Var}}(\hat\mu) = \frac{1}{n(n-1)}\sum_i (Y_i - \hat\mu)^2$ works for the sample mean. For the median, a correlation, or an IPW estimate, the math is hard.
+- In a real study we have only **one** sample, so we can't simulate the sampling distribution.
+
+## The bootstrap procedure
+
+- Treat the sample as a stand-in for the population. Draw a bootstrap sample of the **same size** $n$, **with replacement**, compute the statistic, and repeat many times.
+- The standard deviation of the bootstrap estimates is the bootstrap standard error. Compare it with the formula SE and, in a simulation, with the true SE.
+- Bootstrap vs. simulation study: resampling the observed sample vs. sampling from a hypothetical population.
+- About $e^{-1} \approx 37\%$ of the observations are left out of each bootstrap sample.
+
+## Confidence intervals
+
+- **Percentile interval**: the 2.5% and 97.5% quantiles of the bootstrap estimates.
+- A 95% interval comes from a *procedure* that captures the true value in about 95% of studies. The truth is fixed, and the interval is what's random.
+- Correct and incorrect interpretations: it is not "a 95% probability that the median is in this interval", and it is not "95% of the data are in the interval".
+- Higher confidence means a wider interval. More bootstrap samples don't make the interval narrower, but more data does.
+
+## Bootstrapping IPW (hawks)
+
+- **Resample whole units** (rows), uniformly. The sample already reflects the biased design, so adding `weight_by` would favor females twice. The weights belong only inside the statistic.
+- The bootstrap SEs of the sample mean and the IPW estimate match the simulated SEs: IPW is about twice as variable.
+- **The bootstrap sees variability, not bias.** The interval for the biased sample mean is narrow and misses the truth. Fix the bias with the estimator, then use the bootstrap to measure its variability.
+- Common mistake: resampling the lengths without their weights.
+- Bootstrap confidence intervals for an unadjusted difference in means and for the IPW age-adjusted difference. **[HW4 Q7–Q9]**
+
+# Privacy and randomized response
+
+## Why privacy matters
+
+- Personal information under California's CCPA, sector laws (HIPAA, FERPA), and the EU's GDPR.
+- Models can infer sensitive information from data that seems harmless (Target's pregnancy predictions). Privacy is also about what can be learned from what we collect.
+- The OECD privacy principles (collection limitation, purpose specification, use limitation, security, openness, accountability, ...), and enforcement (the Uber fine).
+- Meta's suicide-risk predictions: consent, purpose, and the harm of false positives.
+- **Anonymization is hard**: ZIP code, birth date, and sex identify about 87% of Americans (Sweeney). The Netflix Prize data were re-identified with IMDb reviews. Models can memorize and leak their training data.
+
+## Randomized response
+
+- Protocol: each respondent makes a private random draw. With probability $p$ they answer truthfully, and otherwise they flip their answer. No one knows whether a given "Yes" is true.
+- $P(\text{report Yes}) = rp + (1 - r)(1 - p)$, so $\hat r = \dfrac{\hat P(\text{report Yes}) - (1 - p)}{2p - 1}$, clipped to $[0, 1]$. Be able to compute it.
+- The naive proportion of reported Yes answers is *not* an estimate of $r$.
+- Bootstrapping the reported answers gives an SE and a confidence interval. They reflect both sampling and the random draws.
+- What the bootstrap can't fix: a class that isn't a random sample, nonresponse, people who don't follow the protocol, and different interpretations of the question.
+- In simulation, $\hat r$ is unbiased, and its standard error is inflated by the factor $1/(2p - 1)$.
+- **Privacy–accuracy tradeoff**: $p$ closer to 0.5 means more privacy and a noisier estimate. Large samples (Google, Apple) allow strong privacy with precise estimates. Differential privacy and the 2020 Census.
+
+# Linear models
+
+## Why linear models?
+
+- Kernel smoothing vs. a least squares line for life expectancy and GDP, compared by leave-one-out cross-validation.
+- Reasons to use linear models: a one-number summary, many explanatory variables, adjusting for other variables, stability (low variance), uncertainty, and a foundation for other methods.
+- Goals of modeling: **description**, **inference**, and **prediction**.
+
+## Least squares
+
+- Residuals $e_i = y_i - (b_0 + b_1 x_i)$. The **least squares line** minimizes the sum of squared residuals. With no $x$, the best constant is the mean.
+- `lm()`, `coef()`, `fitted()`, `resid()`, and `predict(fit, newdata = ...)`. Terminology: response, explanatory variable, coefficients, fitted values, residuals.
+- Least squares residuals average to zero and are uncorrelated with $x$.
+- Interpreting the slope ("comparing units that differ by one unit of $x$, $y$ is on average $\hat\beta_1$ higher") and the intercept (often not meaningful by itself). With $\log x$, a doubling of $x$ goes with a difference of $\hat\beta_1 \log 2$.
+- These are associations, not causal effects.
+
+## What are we estimating?
+
+- The **population least squares line** (the best linear approximation to the population) is the target, even if the true relationship is curved.
+- Assumption-lean regression: we assume the units are a random sample. We don't assume that the relationship is linear, that the spread is the same at every $x$, or that residuals are normal.
+
+## The paired bootstrap
+
+- Resample whole units (each district brings its $(x, y)$ pair), refit, and repeat. Bootstrap SEs and percentile intervals for the coefficients.
+- Common mistake: resampling $x$ and $y$ separately breaks the pairs, so the slopes center near 0.
+- An uncertainty band for the line (the gray band from `geom_smooth(method = "lm")`) describes where the *line* plausibly lies. Most individual units fall outside it. Predicting the average at $x$ vs. an individual unit.
+- The `Std. Error` from `summary(lm)` assumes the same spread at every $x$. When the spread differs, it can disagree with the bootstrap SE (life expectancy). **[HW4 Q12]**
+
+## Multiple regression
+
+- $y_i = \beta_0 + \beta_1 x_{i1} + \dots + \beta_p x_{ip} + e_i$, the matrix $\mathbf{X}$ with a column of 1s, and `model.matrix()`.
+- Interpretation: "comparing units with the **same values of the other variables**, a one-unit difference in $x_j$ goes with an average difference of $\hat\beta_j$ in $y$". The coefficient is **adjusted for** the other variables.
+- Adjusting changes coefficients: tree cover alone vs. tree cover adjusted for income.
+- $R^2$: the fraction of the variation in $y$ explained by the model. A low $R^2$ doesn't make the coefficients wrong, but individual predictions will be imprecise.
+- Checking the bootstrap against the known population (San Diego census blocks): target, simulated SE, bootstrap SE, and formula SE.
+- **Confounding**: proximity to the ocean is related to both income and temperature.
+- **Categorical variables** enter as **indicators**. One level is the **reference level**, and each coefficient is a difference from it, holding the other variables fixed. Filling in the rows of $\mathbf{X}$. Coefficients vs. raw group averages (population density). Choosing the reference level with `fct_relevel()`. **[HW4 Q10]**
+- **Log response**: a coefficient $b$ means $y$ is typically $e^b$ times as large (e.g. $e^{0.04} \approx 1.04$, about 4% higher). **[HW4 Q10–Q11]**
+- Small groups have large standard errors. **[HW4 Q11]**
+- Scope of inference: the population that was sampled, not other cities, and associations, not causal effects.
+
+# Causality
+
+## Correlation is not causation
+
+- Observational evidence can mislead because nobody *assigned* the treatment: studies of wine pointing in both directions, Waffle House and divorce, and spurious correlations.
+- Recall the San Diego census blocks from linear models: proximity to the ocean may drive both income and temperature.
+- **Predictive** ("seeing") vs. **causal** ("doing") questions. A regression answers a seeing question: how does the average of $Y$ differ between units with different values of $X$? A causal effect answers a doing question: how would $Y$ change if we **set** $X$, written $E[Y \mid do(X = x)]$? The answers differ whenever something else drives both $X$ and $Y$.
+
+## Causal diagrams
+
+- **DAGs**: nodes are variables, and an arrow $A \to B$ means $A$ directly causes $B$. Directed and acyclic. Correlated variables need not have an arrow between them (temperature drives both ice cream sales and drownings).
+- A **linear causal model**: a DAG plus one linear equation per variable, with independent noise. The number on an arrow is a causal coefficient.
+- **Intervening** means setting $X$ ourselves, which cuts the arrows into $X$. **Path rule**: follow the arrows *out of* $X$ to $Y$, multiply the numbers along each path, and add up the paths.
+- In a linear causal model, `lm(y ~ x + <the right controls>)` recovers the causal effect of $x$. The diagram tells us which variables must be included and which must not.
+- Three building blocks: **fork** $X \leftarrow Z \rightarrow Y$ (confounder), **chain** $X \rightarrow M \rightarrow Y$ (mediator), and **collider** $X \rightarrow C \leftarrow Y$.
+
+## Forks: confounders
+
+- **More data doesn't fix confounding**: bigger studies are more precise, but precisely wrong. A bootstrap interval measures sampling variability, not confounding bias.
+- **Randomization** deletes every arrow into $X$, so there is no confounding bias, even from variables we never measured.
+- Examples: marriage rate and divorce (adjusting for median age at marriage), and Simpson's paradox in basketball (shot region confounds defender distance and making the shot).
+
+## Chains: mediators
+
+- Adjusting for a mediator blocks the path that carries the effect (advertising $\to$ website visits $\to$ sales).
+- **Total** effect (`lm(y ~ x)`) vs. **direct** effect (`lm(y ~ x + m)`), and the **indirect** effect through $M$. Be able to compute each from a diagram with numbers on the arrows.
+- Same algebra, different meaning: the gap between `lm(y ~ x)` and `lm(y ~ x + third)` is confounding bias for a fork, and the indirect effect for a chain. The regression output looks the same. Only the diagram tells us how to read it.
+- **The right controls depend on the question**: age at marriage is a confounder of the effect of the marriage rate on divorce, but the marriage rate is a mediator of the effect of age at marriage.
+- Berkeley admissions (1973): with a 0/1 response, `lm()` coefficients are differences in proportions. Women were admitted less often overall, but slightly more often within departments. Department is a mediator: "did admissions committees treat women unfairly?" is about the direct effect, while "why are fewer women admitted?" also needs the path through department.
+
+## Simpson's paradox
+
+- An association in the whole population reverses within every subgroup. The data can't tell us whether to adjust for the subgroup, but the causal diagram can: adjust for a confounder (shot region), and adjust for a mediator (department) only if you want the direct effect.
+- DDS expenditures by ethnicity, before and within age cohorts. **[HW4 Q5–Q6]**
+
+## Colliders
+
+- Unrelated causes become associated when we adjust for, or select on, their common effect (**collider bias**). A selective school admits students who are strong academically *or* athletically, so among admitted students the two abilities are negatively related.
+- **Selection is adjustment**: analyzing only a selected group (e.g. with `filter()`) adjusts for the selection. Examples: COVID-19 studies of tested patients, restaurants that stay open, dating, published research.
+- Summary: for the total effect, **adjust** for forks, **don't adjust** for chains, and **don't adjust for or select on** colliders.
+
+## Where do edges come from?
+
+- A causal diagram is a set of assumptions about the world. Draw it *before* fitting models. Arrows come from **domain knowledge**: time order, mechanisms, study design (randomization), previous studies, and experts.
+- **Missing arrows are assumptions too**: each one says "no direct effect", and each common cause left off the diagram is a claim that it doesn't exist. These are usually the strongest assumptions in the diagram.
+
