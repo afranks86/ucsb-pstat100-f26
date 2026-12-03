@@ -1,0 +1,257 @@
+---
+title: "Causality (Solutions)"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    theme: default
+    embed-resources: true
+execute:
+  eval: true
+  echo: true
+  message: false
+  warning: false
+---
+
+```{r}
+#| echo: false
+rm(list = ls())
+library(tidyverse)
+library(dagitty)
+theme_set(theme_bw(base_size = 14))
+```
+
+## Part 1. Path rule, confounders, and mediators
+
+Consider this linear causal model. All noise terms are independent standard normals.
+
+```         
+Z -> X   (2)      Z -> Y   (3)
+X -> M   (1.5)    M -> Y   (2)
+X -> Y   (0.5)
+```
+
+**(a)** Use the path rule to compute the total, direct, and indirect (through $M$) effects of $X$ on $Y$.
+
+**(b)** Simulate 100,000 observations from this model using the function below.
+
+```{r}
+simulate_model <- function(n) {
+  z <- rnorm(n)
+  x <- 2 * z + rnorm(n)
+  m <- 1.5 * x + rnorm(n)
+  y <- 0.5 * x + 2 * m + 3 * z + rnorm(n)
+  tibble(z, x, m, y)
+}
+```
+
+**(c)** Fit `lm(y ~ x)`, `lm(y ~ x + z)`, and `lm(y ~ x + z + m)`. Which recovers the total effect? Which the direct effect? What goes wrong with `lm(y ~ x)`?
+
+::: {.callout-note collapse="true"}
+## Solution
+
+**(a)** Follow the arrows out of $X$, multiply along each path, and add:
+
+-   $X \to Y$: $0.5$ (direct)
+-   $X \to M \to Y$: $1.5 \times 2 = 3$ (indirect)
+
+Total $= 0.5 + 3 = 3.5$.
+
+**(b)**
+
+```{r}
+set.seed(10)
+d <- simulate_model(100000)
+```
+
+**(c)**
+
+```{r}
+c(no_adjustment = coef(lm(y ~ x, data = d))[["x"]],
+  adjust_z      = coef(lm(y ~ x + z, data = d))[["x"]],
+  adjust_z_m    = coef(lm(y ~ x + z + m, data = d))[["x"]])
+```
+
+-   `lm(y ~ x + z)` recovers the **total** effect (3.5): it blocks the back-door path $X \leftarrow Z \to Y$ and leaves both causal paths open.
+-   `lm(y ~ x + z + m)` recovers the **direct** effect (0.5): it also blocks the path through the mediator.
+-   `lm(y ~ x)` gives about 4.7. It picks up the back-door path through $Z$, adding bias of about $0.4 \times 3 = 1.2$ (the slope of $z$ on $x$ is $2/5$, and $z$ raises $y$ by 3).
+:::
+
+------------------------------------------------------------------------
+
+## Part 2. More data doesn't fix confounding
+
+Using `simulate_model()` from Part 1, simulate 300 studies at $n = 50$ and 300 studies at $n = 5{,}000$. In each, fit `lm(y ~ x)` and record the slope on `x`. Compare the mean and standard deviation of the slopes at the two sample sizes.
+
+What does this tell you about the bootstrap and confounding?
+
+::: {.callout-note collapse="true"}
+## Solution
+
+```{r}
+one_study <- function(n) coef(lm(y ~ x, data = simulate_model(n)))[["x"]]
+
+set.seed(11)
+studies <- tibble(n = rep(c(50, 5000), each = 300)) |>
+  mutate(slope = map_dbl(n, one_study))
+
+studies |>
+  group_by(n) |>
+  summarise(mean_slope = mean(slope), sd_slope = sd(slope))
+```
+
+The spread shrinks with $n$, but both are centered near 4.7, not the causal effect of 3.5. More data reduces sampling variability, not bias. A bootstrap interval measures sampling variability, so it would be narrow and wrong.
+:::
+
+------------------------------------------------------------------------
+
+## Part 3. Colliders and selection
+
+A scholarship admits applicants with a high test score *or* high leadership score.
+
+```{r}
+set.seed(13)
+n <- 4000
+test       <- rnorm(n)
+leadership <- rnorm(n)   # independent of test
+admitted   <- test + leadership + rnorm(n, sd = 0.5) > 1
+applicants <- tibble(test, leadership, admitted)
+```
+
+**(a)** Which variable is the collider?
+
+**(b)** Fit `leadership ~ test` (i) for all applicants, (ii) only among admitted students, and (iii) for all applicants with `admitted` as an additional predictor. Which slopes are near zero?
+
+**(c)** A researcher studying only admitted students says "test scores and leadership trade off." What is the flaw?
+
+::: {.callout-note collapse="true"}
+## Solution
+
+**(a)** `admitted`: $\text{test} \to \text{admitted} \leftarrow \text{leadership}$.
+
+**(b)**
+
+```{r}
+c(all_applicants = coef(lm(leadership ~ test, data = applicants))[["test"]],
+  admitted_only  = coef(lm(leadership ~ test, data = filter(applicants, admitted)))[["test"]],
+  adjust_admit   = coef(lm(leadership ~ test + admitted, data = applicants))[["test"]])
+```
+
+Only the first is near zero. Restricting to admitted students and adjusting for `admitted` both condition on the collider and create a negative association.
+
+**(c)** Among admitted students, someone with a low test score must have a high leadership score to have been admitted, so the traits look negatively related. The association is created by selection, not by any causal link. Analyzing only a selected group is the same as adjusting for the selection.
+:::
+
+------------------------------------------------------------------------
+
+## Part 4. Choosing controls with a DAG
+
+We want the effect of $X$ on $Y$ in this diagram:
+
+```{r}
+g <- dagitty("dag {
+  Z -> X
+  Z -> Y
+  X -> M
+  M -> Y
+  X -> Y
+  X -> C
+  Y -> C
+  W -> X
+}")
+```
+
+**(a)** By hand, list the paths between $X$ and $Y$. Label each causal or back-door, and say which contains a collider.
+
+**(b)** Which variables would you adjust for to estimate the **total** effect? The **direct** effect? Which must you avoid?
+
+**(c)** Check with `dagitty`:
+
+```{r}
+#| eval: false
+paths(g, "X", "Y")
+adjustmentSets(g, "X", "Y", effect = "total")
+adjustmentSets(g, "X", "Y", effect = "direct")
+```
+
+::: {.callout-note collapse="true"}
+## Solution
+
+**(a)**
+
+| Path                   | Type                                                                       |
+|:-----------------------------------|:-----------------------------------|
+| $X \to Y$              | causal (direct)                                                            |
+| $X \to M \to Y$        | causal (indirect)                                                          |
+| $X \leftarrow Z \to Y$ | back-door (fork)                                                           |
+| $X \to C \leftarrow Y$ | non-causal; contains a collider, so it is blocked unless we adjust for $C$ |
+
+$W$ only causes $X$ and is on no back-door path.
+
+**(b)**
+
+-   Total effect: adjust for $Z$.
+-   Direct effect: adjust for $Z$ and $M$.
+-   Avoid $C$ (collider) and, for the total effect, $M$ (mediator). $W$ is unnecessary.
+
+**(c)**
+
+```{r}
+paths(g, "X", "Y")
+adjustmentSets(g, "X", "Y", effect = "total")
+adjustmentSets(g, "X", "Y", effect = "direct")
+```
+:::
+
+------------------------------------------------------------------------
+
+## Part 5. Berkeley admissions
+
+```{r}
+berkeley <- as_tibble(UCBAdmissions) |>
+  uncount(n) |>
+  mutate(admitted = as.numeric(Admit == "Admitted"),
+         female   = as.numeric(Gender == "Female"))
+```
+
+**(a)** Estimate the difference in admission rates between women and men (i) overall and (ii) adjusting for department.
+
+**(b)** Draw the diagram for `gender`, `department`, and `admitted`. What role does department play?
+
+**(c)** Which regression would you use for each question?
+
+-   "Did committees treat women unfairly within departments?"
+-   "Why is the overall admission rate lower for women?"
+
+::: {.callout-note collapse="true"}
+## Solution
+
+**(a)**
+
+```{r}
+c(overall     = coef(lm(admitted ~ female, data = berkeley))[["female"]],
+  adjust_dept = coef(lm(admitted ~ female + Dept, data = berkeley))[["female"]])
+```
+
+Women were admitted about 14 percentage points less often overall, but about 1 point more often within departments.
+
+**(b)** `gender -> department -> admitted` and `gender -> admitted`. Department is a **mediator**: gender affected which departments people applied to.
+
+**(c)** The within-department question is about the *direct* effect, so adjust for department. The "why" question involves the path through department, so use the unadjusted (total) comparison and then ask why women applied to more competitive departments.
+:::
+
+------------------------------------------------------------------------
+
+## Part 6. Concept check
+
+1.  In a fork, a chain, and a collider, when should you adjust for the third variable?
+2.  Why does randomizing $X$ remove confounding?
+3.  True or false: in Simpson's paradox, the data tell you whether to adjust for the subgroup variable.
+
+::: {.callout-note collapse="true"}
+## Solution
+
+1.  Fork: adjust (it blocks the back-door path). Chain: do not adjust for the total effect (adjust only if you want the direct effect). Collider: do not adjust or select.
+2.  Randomization means nothing else causes $X$, which deletes every arrow into $X$, so there are no back-door paths.
+3.  False. A confounder (adjust) and a mediator (adjust only for the direct effect) can produce identical data. Only the causal diagram, built from outside knowledge such as time order and mechanisms, tells you which applies.
+:::
