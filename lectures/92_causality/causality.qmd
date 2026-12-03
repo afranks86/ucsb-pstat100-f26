@@ -383,7 +383,9 @@ c(short = short[["x"]],
 
 **Bias** = (how much $z$ differs with $x$) $\times$ (how much $z$ moves $y$).
 
-The bias is zero if *either* part is zero. (The matrix version is in the [appendix](#ovb-matrix).)
+The bias is zero if *either* part is zero. (The matrix version is in the [appendix](#ovb-matrix).) 
+
+Note: you will not be tested on the details of this slide, but it is useful to understand the concept.
 
 ## More data doesn't fix confounding
 
@@ -543,6 +545,7 @@ dag_plot(c("R -> D", "R -> S", "D -> S"),
 ```
 
 Shot region is a **confounder**: shots near the hoop are closely defended *and* easy to make.
+
 :::
 
 ::::
@@ -583,8 +586,8 @@ c(no_adjustment   = coef(lm(y ~ x))[["x"]],
 
 . . .
 
-- The effect of $X$ is $2 \times 0.5 = 1$ (path rule), and `lm(y ~ x)` gets it right.
-- Adjusting for $M$ **blocks the path that carries the effect**: advertising looks useless!
+- The effect of $X$ is $2 \times 0.5 = 1$ (path rule)
+- Adjusting for $M$ blocks the path that carries the effect and makes advertising looks useless.
 
 ## Direct and indirect effects
 
@@ -620,16 +623,7 @@ c(total  = coef(lm(y ~ x))[["x"]],
 - **Direct effect** $= 1$, the part not through $M$: `lm(y ~ x + m)`
 - **Indirect effect** $= 2 \times 0.5 = 1$, the part through $M$
 
-## Same algebra, different meaning
-
-```{r}
-long   <- coef(lm(y ~ x + m))
-m_on_x <- coef(lm(m ~ x))
-c(short = coef(lm(y ~ x))[["x"]],
-  formula = long[["x"]] + m_on_x[["x"]] * long[["m"]])
-```
-
-. . .
+## Forks vs Mediators
 
 |  | **Fork** (third variable is a confounder) | **Chain** (third variable is a mediator) |
 |---|---|---|
@@ -637,7 +631,7 @@ c(short = coef(lm(y ~ x))[["x"]],
 | `lm(y ~ x + third)` | **causal effect** | direct effect |
 | the difference | confounding bias | indirect effect |
 
-The output looks the same in both cases. **Only the causal diagram tells us how to read it.**
+The output will be the same in both cases. The causal diagram tells us how to interpret it.
 
 ## Example: age at marriage and divorce
 
@@ -758,7 +752,7 @@ Both regressions are meaningful. They answer different questions.
 ::: {.column width="60%"}
 **Simpson's paradox:** an association in the whole population reverses within every subgroup.
 
-Should we adjust for the subgroup? **The data can't tell us. The causal diagram can.**
+Should we adjust for the subgroup? The data alone can't tells us, the causal diagram can.
 
 - Subgroup is a **confounder** (shot region): adjust.
 - Subgroup is a **mediator** (department): adjust only if you want the direct effect.
@@ -821,41 +815,36 @@ Dashed: all students (no association). Among admitted students, a weak student m
 
 Analyzing only a selected group is adjusting for the selection. If selection is a collider, we create a fake association (**collider bias**).
 
-- **COVID-19 studies** of tested patients: testing depended on symptoms *and* on other things, like being a health care worker (Griffith et al., 2020).
-- **Restaurants**: a great location keeps a mediocre restaurant open. Among open restaurants, location and food quality are negatively associated.
-- **Dating**: if you only date people who are attractive *or* kind, then among your dates, the two traits are negatively associated.
-- **Published research**: journals favor surprising results.
+- COVID-19 studies of tested patients: testing depended on symptoms *and* on other things, like being a health care worker (Griffith et al., 2020).
+- Restaurants: a great location keeps a mediocre restaurant open. Among open restaurants, location and food quality are negatively associated.
+- Dating: if you only date people who are attractive *or* kind, then among your dates, the two traits are negatively associated.
+- Published research: journals favor surprising results.
 
 
-## Where do edges come from?
+## Where do DAGs come from?
 
-**Domain knowledge.** A causal diagram is a set of assumptions about the world. Draw it *before* fitting models.
+Domain knowledge. A causal diagram is a set of assumptions about the world. 
 
-- **Time order:** causes come before effects. Age at marriage is set before a divorce; an applicant's gender is known before they choose a department.
-- **Mechanisms:** science tells us *how* one thing could change another. Shade cools the ground; ocean air cools the coast.
-- **Design:** if we randomized $X$, we *know* nothing else causes $X$.
-- **Previous studies and experiments.**
-- **Experts:** talk to the doctors, ecologists, or admissions officers who know the system.
+- Time order: causes come before effects. Age at marriage is set before a divorce; an applicant's gender is known before they choose a department.
+- Mechanisms: science tells us *how* one thing could change another. Shade cools the ground; ocean air cools the coast.
+- Design: if we randomized $X$, we *know* nothing else causes $X$.
+- Previous studies and experiments.
+- Experts: talk to the doctors, ecologists, or admissions officers who know the system.
 
-## Missing arrows are assumptions too
+## Where do DAGs come from?
 
-- Every **missing arrow** says "no direct effect."
-- Every common cause **left off the diagram** is a claim that it doesn't exist.
-- These are usually the **strongest** assumptions in the diagram, and the easiest to forget.
+Data can rule out some diagrams (e.g., if $X$ and $Y$ are still associated after adjusting for $W$, neither model on the previous slides is right). But data can't choose between diagrams that imply the same associations.
 
-Data can rule out *some* diagrams (e.g., if $X$ and $Y$ are still associated after adjusting for $W$, neither model on the previous slides is right). But data can't choose between diagrams that imply the same associations.
-
-When experts disagree, draw **several** diagrams and check whether the conclusions change.
+When experts disagree, draw several plausible diagrams and check whether the conclusions change (sensitivity analysis).
 
 ## Summary
 
 - Regression answers **seeing** questions. Causal effects are **doing** questions: what happens to $Y$ if we change $X$?
 
-- A **linear causal model** is a DAG plus one linear equation per variable. Causal effect of $X$ on $Y$: multiply along each path out of $X$, then add.
+- A linear causal model is a DAG plus one linear equation per variable. 
 
-- With the **right controls**, `lm()` recovers the causal effect. **Forks**: adjust. **Chains**: don't adjust (for the total effect). **Colliders**: don't adjust or select.
+- With the right controls, `lm()` recovers the causal effect. **Forks**: adjust. **Chains**: don't adjust (for the total effect). **Colliders**: don't adjust or select.
 
-- More data doesn't fix confounding. **Randomization** does.
+- More data doesn't fix confounding, but randomization does.
 
-- **The arrows come from domain knowledge, not from the data.** Missing arrows are assumptions too.
 
