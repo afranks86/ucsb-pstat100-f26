@@ -1,0 +1,349 @@
+---
+title: "Wrapping Up PSTAT 100"
+author: "Alexander Franks"
+format:
+  revealjs:
+    theme: default
+    slide-number: true
+    preview-links: auto
+    scrollable: true
+    width: 1280
+    embed-resources: true
+    auto-stretch: false
+    include-in-header:
+      text: |
+        <style>
+        .takeaway { border-left: 6px solid #047C91; padding: 0.15em 0 0.15em 0.6em;
+                    margin-top: 0.7em; font-weight: 600; }
+        .closing { margin-top: 1.5em; }
+        .closing p { color: white; text-align: center; margin: 0 0 0.9em 0; }
+        .closing .gold { color: #FEBC11; }
+        .closing .big { font-size: 1.4em; font-weight: 700; color: #FEBC11; }
+        .reveal table { font-size: 0.8em; }
+        </style>
+execute:
+  eval: true
+  echo: false
+  message: false
+  warning: false
+---
+
+```{r}
+library(tidyverse)
+theme_set(theme_bw(base_size = 16))
+
+# the day-one brain and body data, processed exactly as in the first lecture
+data_dir <- "../11_data_science_lifecycle/data"
+reptiles <- read_csv(file.path(data_dir, "reptile_meta.csv"))
+birds    <- read_csv(file.path(data_dir, "bird_meta.csv"))
+mammals  <- read_csv(file.path(data_dir, "mammal_meta.csv"))
+
+rept_vars   <- c(1, 2, 3, 4, 8, 10, 12)
+bird_vars   <- c(1, 2, 3, 4, 7, 12, 11)
+mammal_vars <- c(1, 2, 3, 4, 7, 15, 12)
+
+rept <- reptiles |>
+  select(all_of(rept_vars)) |>
+  rename(body = `Body weight (g)`, brain = `Brain weight (g)`) |>
+  mutate(class = "Reptile")
+bird <- birds |>
+  select(all_of(bird_vars)) |>
+  rename(body = `Body mass (g)`, brain = `Brain mass (g)`) |>
+  mutate(class = "Bird")
+mamm <- mammals |>
+  select(all_of(mammal_vars)) |>
+  rename(body = `Body mass (g)`, brain = `Brain mass (g)`) |>
+  mutate(class = "Mammal")
+
+three_kind <- bind_rows(rept, mamm, bird)
+
+avg_weights <- three_kind |>
+  drop_na() |>
+  group_by(class, Order, Species, Sex) |>
+  summarise(across(c(body, brain), mean)) |>
+  ungroup() |>
+  mutate(log_body = log(body),
+         log_brain = log(brain))
+
+# paired bootstrap: resample whole rows within each class, refit each class's line
+set.seed(100)
+n_boot <- 500
+boot_lines <- tibble()
+for (b in 1:n_boot) {
+  boot_samp <- avg_weights |> slice_sample(prop = 1, replace = TRUE, by = class)
+  for (cl in unique(avg_weights$class)) {
+    fit <- lm(log_brain ~ log_body, data = filter(boot_samp, class == cl))
+    boot_lines <- bind_rows(boot_lines,
+                            tibble(rep = b, class = cl,
+                                   intercept = coef(fit)[1], slope = coef(fit)[2]))
+  }
+}
+
+slopes <- avg_weights |>
+  group_by(class) |>
+  summarize(n = n(), slope = coef(lm(log_brain ~ log_body))[2]) |>
+  left_join(boot_lines |>
+              group_by(class) |>
+              summarize(lower = quantile(slope, 0.025),
+                        upper = quantile(slope, 0.975)),
+            by = "class")
+fmt_slope <- function(cl) {
+  s <- filter(slopes, class == cl)
+  sprintf("%.3f [%.3f, %.3f]", s$slope, s$lower, s$upper)
+}
+
+class_cols <- c(Bird = "#047C91", Mammal = "#D9A43B", Reptile = "#003660")
+```
+
+## Remember this code? {.smaller}
+
+On day one we showed this code.
+
+:::: {.columns}
+
+::: {.column width="55%"}
+```{r, echo = TRUE, eval = FALSE}
+avg_weights <- three_kind |>
+  drop_na() |>
+  group_by(class, Order, Species, Sex) |>
+  summarise(across(c(body, brain), mean)) |>
+  ungroup() |>
+  mutate(log_body = log(body),
+         log_brain = log(brain))
+
+ggplot(avg_weights,
+       aes(x = log_body, y = log_brain,
+           color = class)) +
+  geom_point(alpha = 0.2) +
+  geom_smooth(method = "lm", se = FALSE)
+```
+:::
+
+::: {.column width="45%"}
+::: {.fragment}
+- `drop_na()`: missing data
+- `group_by()` + `summarise()`: one row per species and sex. That's the **observational unit**.
+- `mutate(log(...))`: transformations
+- `aes(color = class)`: the grammar of graphics
+- `geom_smooth(method = "lm")`: least squares
+:::
+:::
+
+::::
+
+::: {.fragment}
+You should now understand every line. You should also know some questions to ask about it.
+:::
+
+## Back to Body and Brain Weights {.smaller}
+
+:::: {.columns}
+
+::: {.column width="58%"}
+```{r}
+#| fig-width: 7
+#| fig-height: 5.2
+#| out-width: 100%
+ggplot(avg_weights, aes(x = log_body, y = log_brain, color = class)) +
+  geom_point(alpha = 0.08) +
+  geom_abline(data = filter(boot_lines, rep <= 50),
+              aes(intercept = intercept, slope = slope, color = class),
+              alpha = 0.25, linewidth = 0.4) +
+  scale_color_manual(values = class_cols) +
+  guides(color = guide_legend(override.aes = list(alpha = 1, size = 3))) +
+  labs(x = "log body weight (g)", y = "log brain weight (g)", color = NULL,
+       title = "50 paired-bootstrap lines per class") +
+  theme(legend.position = "inside", legend.position.inside = c(0.15, 0.85))
+```
+:::
+
+::: {.column width="42%"}
+Slopes, with 95% bootstrap intervals:
+
+| class | slope [95% CI] |
+|:--|:--|
+| Mammal | `r fmt_slope("Mammal")` |
+| Bird | `r fmt_slope("Bird")` |
+| Reptile | `r fmt_slope("Reptile")` |
+
+::: {.fragment}
+The intervals are narrow: there are over 1,100 rows each for birds and mammals.
+:::
+
+::: {.fragment}
+Narrow intervals doesn't necessarily mean isn't the same as right. The rows are a convenience sample of published studies. The bootstrap characterizes variability, not bias.
+:::
+:::
+
+::::
+
+## The Data Science Cycle {.smaller}
+
+:::: {.columns}
+
+::: {.column width="42%"}
+![](figures/dslc-yu.png){width="100%"}
+
+Yu and Barter (2024), *Veridical Data Science*. Our very first figure.
+:::
+
+::: {.column width="58%"}
+1. **Collection:** sampling, biased designs and IPW, randomized response
+2. **Cleaning and EDA:** tidy data, pivots, joins, `dplyr`, missing data, visualization, KDE
+3. **Structure:** PCA, text embeddings, mixture models
+4. **Prediction and inference:** smoothing, cross-validation, linear models
+5. **Scrutiny:** sampling distributions, simulation, the bootstrap, confidence intervals
+6. **Interpretation:** confounding, causal diagrams, Simpson's paradox
+
+On real data: childhood adversity (BRFSS), achievement gaps (SEDA), ancient climate (diatoms), and DDS spending.
+:::
+
+::::
+
+## Big idea 1: Know your units
+
+The first question: **what is one row in my data?**
+
+- **Tidy data:** one type of observational unit per table.
+- **Sampling:** sampling children overestimates family size, because big families get picked more often.
+- **Aggregated data:** SEDA rows are districts $\times$ grades, not students.
+- **The bootstrap:** resample whole units. Never separate a hawk from its length, or $x$ from its $y$.
+
+<!-- ::: {.fragment .takeaway} -->
+<!-- Before any analysis, establish your units of analysis. -->
+<!-- ::: -->
+
+## Big idea 2: How the data got here matters
+
+- **Population, frame, sample:** a survey drawn from property-owner lists misses renters.
+- **Swain v. Alabama:** 26% of eligible men were Black, but only 8 of 100 on the jury panel. Random selection would almost never do that.
+- **Biased hawks:** when we know who was more likely to be sampled, IPW removes the bias.
+- **The bootstrap sees variability, not bias:** more biased data gives a more precise wrong answer.
+
+<!-- ::: {.fragment .takeaway} -->
+<!-- No method can fix a problem in the data that you don't know about. -->
+<!-- ::: -->
+
+## Big idea 3: Look at your data
+
+- **Scale:** the brain-body pattern appeared only on a log scale.
+- **Diamonds:** no diamonds priced near \$1,500? A page was skipped while scraping.
+- **Billboard:** the missing values revealed a chart rule. Missingness is data.
+- **Cancer deaths:** Uganda and Japan look different until we age-standardize.
+- **PCA:** a 2-D map of text embeddings with 4,096 coordinates.
+
+<!-- ::: {.fragment .takeaway} -->
+<!-- Explore data by plotting! -->
+<!-- ::: -->
+
+## Big idea 4: Every estimate needs an error bar
+
+- One sample is one draw from a **sampling distribution**.
+- Know the population? **Simulate.** Only have the sample? **Bootstrap.**
+- Works for any quantity: a mean, a median, an IPW estimate, a randomized-response estimate, or a regression slope.
+- "95% confidence" describes the procedure: about 95 of every 100 intervals capture the truth.
+
+<!-- ::: {.fragment .takeaway} -->
+<!-- An estimate without its uncertainty is only half an answer. -->
+<!-- ::: -->
+
+## Big idea 5: There's no free lunch
+
+| The choice | The trade-off | How we chose |
+|:--|:--|:--|
+| Bandwidth (KDE, smoothing) | wiggly $\leftrightarrow$ oversmoothed | cross-validation |
+| Principal components kept | simpler $\leftrightarrow$ more variation kept | variance ratios |
+| Inverse probability weights | less bias $\leftrightarrow$ more variance | MSE in a simulation |
+| Randomized response $p$ | more privacy $\leftrightarrow$ more accuracy | simulation |
+| Confidence level | more coverage $\leftrightarrow$ narrower intervals | convention (95%) |
+
+<!-- ::: {.fragment .takeaway} -->
+<!-- Every choice has a cost. Make it on purpose, and say which choice you made. -->
+<!-- ::: -->
+
+## Big idea 6: Seeing is not doing
+
+- Regression answers **seeing** questions. Causal questions ask about **doing**: what if we change $X$?
+- More Waffle Houses, more divorces. Opening one won't cause any.
+- **Forks:** adjust. **Chains:** don't, for the total effect. **Colliders:** don't adjust or select.
+- **Simpson's paradox:** Berkeley admissions, and the DDS gap in HW4.
+- More data doesn't fix confounding. **Randomization** does.
+
+<!-- ::: {.fragment .takeaway} -->
+<!-- The arrows come from domain knowledge, not from the data. -->
+<!-- ::: -->
+
+## Big idea 7: Data are people
+
+- **Who gets counted:** Swain's jury panel; dermatology textbooks with few images of darker skin.
+- **Consent:** Facebook's secret news-feed experiment; Yanomami blood samples reused.
+- **Privacy:** "anonymized" data can be re-identified. Randomized response protects people by design.
+- **Stakes:** the DDS gap affects real families, whatever its cause.
+
+<!-- ::: {.fragment .takeaway} -->
+<!-- From day one: *"We, rather than tools, will be responsible for our decisions and their consequences."* -->
+<!-- ::: -->
+
+## Data science in the age of AI
+
+- In week 6, you looked inside modern AI: text becomes 4,096 numbers, and meaning becomes direction.
+- AI can write a `pivot_longer()` call or a bootstrap loop in seconds. Use it!
+
+::: {.fragment}
+- You need to make the judgment calls! Is the sample representative? What is one row? What should I adjust for? Who could this hurt?
+:::
+
+::: {.fragment}
+- At the center of the lifecycle is critical thinking.
+:::
+
+<!-- ::: {.fragment .takeaway} -->
+<!-- As code gets cheaper, judgment gets more valuable. -->
+<!-- ::: -->
+
+## Questions to remember
+
+For any analysis ask:
+
+1. **What's the question?** Am I predicting (seeing) or intervening (doing)?
+2. **What is one row?**
+3. **How did these data get here?** Who is represented?
+4. **Have I looked?** Plots, missing values, outliers, the right scale.
+5. **How sure am I?** What would a different sample say?
+6. **What else could explain this?** Confounders, selection.
+7. **Who is affected?** Privacy, consent, fairness.
+8. **Could someone else reproduce it?**
+
+## Where to go next {.smaller}
+::: {.column width="52%"}
+**Take more courses**
+
+- PSTAT 122: design of experiments (randomization!)
+- PSTAT 126: regression analysis
+- PSTAT 131: statistical machine learning
+- PSTAT 134: statistical data science
+- PSTAT 174: time series
+
+**Keep practicing**
+
+- Pick a question you care about, run the whole cycle, and publish it as a Quarto website. It's a portfolio for internships and jobs.
+:::
+
+::: {.column width="52%"}
+**Additional reading**
+
+- *R for Data Science*, Wickham, Çetinkaya-Rundel, and Grolemund. Free at [r4ds.hadley.nz](https://r4ds.hadley.nz)
+- *Veridical Data Science*, Yu and Barter. The source of our lifecycle figure. Free at [vdsbook.com](https://vdsbook.com)
+- *The Book of Why*, Pearl and Mackenzie: causality for a general audience
+- *Weapons of Math Destruction*, O'Neil: what happens when algorithms go wrong
+:::
+
+::::
+
+## Thank you
+
+- **The final:** Monday 12/7 at 12pm. In person, closed book, and cumulative. Study the final topics review, lecture slides, quizzes, and homework.
+
+- **Course evaluations:** please fill them out. Your feedback on what worked and what didn't shapes next year's course.
+
+- **And thank you all** for your questions, your curiosity, and your hard work this quarter.
